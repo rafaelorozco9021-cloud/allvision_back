@@ -8,6 +8,7 @@ import { SchedulerModule } from './scheduler/scheduler.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { LegalModule } from './legal/legal.module';
 import { ApiKeyGuard } from './common/guards/api-key.guard';
+import { QualityModule } from './quality/quality.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { ApiKeyGuard } from './common/guards/api-key.guard';
     SchedulerModule,
     WhatsappModule,
     LegalModule,
+    QualityModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ApiKeyGuard },

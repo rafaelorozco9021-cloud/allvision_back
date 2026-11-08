@@ -409,10 +409,6 @@ private pickArticleLink($: cheerio.CheerioAPI, $el: cheerio.Cheerio<any>, config
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  private delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
   private getSources(): SourceConfig[] {
     return sources;
   }

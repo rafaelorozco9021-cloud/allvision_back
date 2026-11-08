@@ -1,9 +1,14 @@
-import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus, Optional, Inject } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
+import { MetricsService } from '../metrics/metrics.service';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('AllExceptionsFilter');
+
+  constructor(
+    @Optional() @Inject(MetricsService) private readonly metrics?: MetricsService,
+  ) {}
 
   catch(exception: any, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -14,6 +19,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const message = exception instanceof HttpException ? exception.message : 'Internal server error';
 
     this.logger.error(`${status} - ${message} - ${request.url}`);
+    this.metrics?.recordError(request.url, status, 0);
 
     response.status(status).json({
       statusCode: status,

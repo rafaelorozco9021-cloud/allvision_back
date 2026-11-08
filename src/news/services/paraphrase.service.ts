@@ -243,68 +243,77 @@ export class ParaphraseService {
    * Tambien parafrasea el contenido (summary) si contentAi=false.
    */
   async paraphrasePending(): Promise<{ attempted: number; rewritten: number; contentRewritten: number }> {
-    const { limit, concurrency } = this.conf;
-    if (!this.conf.baseUrl || !this.conf.apiKey || this.conf.models.length === 0) {
-      await this.paraphraseTitle('ping');
+    try {
+      const { limit, concurrency } = this.conf;
+      if (!this.conf.baseUrl || !this.conf.apiKey || this.conf.models.length === 0) {
+        await this.paraphraseTitle('ping');
+        return { attempted: 0, rewritten: 0, contentRewritten: 0 };
+      }
+      const fresh = await this.newsRepository.find({
+        where: { active: true, isRepresentative: true, titleAi: false },
+        order: { sourceCount: 'DESC', viralScore: 'DESC' },
+        take: limit,
+      });
+      const queue = [...fresh];
+      if (queue.length < limit) {
+        const done = await this.newsRepository.find({
+          where: { active: true, isRepresentative: true, titleAi: true },
+          order: { sourceCount: 'DESC', viralScore: 'DESC' },
+          take: limit * 2,
+        });
+        for (const m of done) {
+          if (queue.length >= limit) break;
+          if ((m.titleAiTries || 0) >= 2) continue;
+          if (queue.some((q) => q.id === m.id)) continue;
+          const raw = m.originalTitle || m.title;
+          if (cleanHeadline(raw) === m.title) queue.push(m);
+        }
+      }
+      let rewritten = 0;
+      let contentRewritten = 0;
+      for (let i = 0; i < queue.length; i += concurrency) {
+        const batch = queue.slice(i, i + concurrency);
+        await Promise.all(
+          batch.map(async (news) => {
+            try {
+              news.titleAiTries = (news.titleAiTries || 0) + 1;
+              const raw = news.originalTitle || news.title;
+              const better = await this.paraphraseTitle(raw);
+              if (better) {
+                news.title = better;
+                news.titleAi = true;
+                rewritten++;
+              } else if (raw !== news.title) {
+                news.title = cleanHeadline(raw);
+                news.titleAi = true;
+              }
+              if (!news.contentAi && news.summary) {
+                const contentBetter = await this.paraphraseContent(news.summary);
+                if (contentBetter) {
+                  news.summary = contentBetter;
+                  news.contentAi = true;
+                  contentRewritten++;
+                }
+              }
+              if (!news.aiAnalysis) {
+                const analysis = await this.generateAnalysis(news.title, news.summary);
+                if (analysis) {
+                  news.aiAnalysis = analysis;
+                }
+              }
+            } catch (innerErr: any) {
+              this.logger.debug(`Error procesando noticia ${news.id}: ${innerErr.message}`);
+            }
+          }),
+        );
+      }
+      if (queue.length > 0) await this.newsRepository.save(queue);
+      if (rewritten > 0) this.logger.log(`Parafrasis IA: ${rewritten}/${queue.length} titulares reescritos`);
+      if (contentRewritten > 0) this.logger.log(`Contenido IA: ${contentRewritten}/${queue.length} contenidos reescritos`);
+      return { attempted: queue.length, rewritten, contentRewritten };
+    } catch (e: any) {
+      this.logger.warn(`paraphrasePending omitido: ${e.message}`);
       return { attempted: 0, rewritten: 0, contentRewritten: 0 };
     }
-    const fresh = await this.newsRepository.find({
-      where: { active: true, isRepresentative: true, titleAi: false },
-      order: { sourceCount: 'DESC', viralScore: 'DESC' },
-      take: limit,
-    });
-    const queue = [...fresh];
-    if (queue.length < limit) {
-      const done = await this.newsRepository.find({
-        where: { active: true, isRepresentative: true, titleAi: true },
-        order: { sourceCount: 'DESC', viralScore: 'DESC' },
-        take: limit * 2,
-      });
-      for (const m of done) {
-        if (queue.length >= limit) break;
-        if ((m.titleAiTries || 0) >= 2) continue;
-        if (queue.some((q) => q.id === m.id)) continue;
-        const raw = m.originalTitle || m.title;
-        if (cleanHeadline(raw) === m.title) queue.push(m); // nunca tuvo reescritura real
-      }
-    }
-    let rewritten = 0;
-    let contentRewritten = 0;
-    for (let i = 0; i < queue.length; i += concurrency) {
-      const batch = queue.slice(i, i + concurrency);
-      await Promise.all(
-        batch.map(async (news) => {
-          news.titleAiTries = (news.titleAiTries || 0) + 1;
-          const raw = news.originalTitle || news.title;
-          const better = await this.paraphraseTitle(raw);
-          if (better) {
-            news.title = better;
-            news.titleAi = true;
-            rewritten++;
-          } else if (raw !== news.title) {
-            news.title = cleanHeadline(raw);
-            news.titleAi = true;
-          }
-          if (!news.contentAi && news.summary) {
-            const contentBetter = await this.paraphraseContent(news.summary);
-            if (contentBetter) {
-              news.summary = contentBetter;
-              news.contentAi = true;
-              contentRewritten++;
-            }
-          }
-          if (!news.aiAnalysis) {
-            const analysis = await this.generateAnalysis(news.title, news.summary);
-            if (analysis) {
-              news.aiAnalysis = analysis;
-            }
-          }
-        }),
-      );
-    }
-    if (queue.length > 0) await this.newsRepository.save(queue);
-    if (rewritten > 0) this.logger.log(`Parafrasis IA: ${rewritten}/${queue.length} titulares reescritos`);
-    if (contentRewritten > 0) this.logger.log(`Contenido IA: ${contentRewritten}/${queue.length} contenidos reescritos`);
-    return { attempted: queue.length, rewritten, contentRewritten };
   }
 }

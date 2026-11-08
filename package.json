@@ -15,7 +15,9 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "lint": "eslint \"{src,test}/**/*.ts\" --fix",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\""
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "test:e2e": "jest --runInBand --passWithNoTests",
+    "quality": "jest --coverage"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.0",
