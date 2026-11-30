@@ -16,7 +16,7 @@ export class NewsController {
 
   @Get()
   async findAll(@Query() dto: NewsQueryDto) {
-    const { news, total } = await this.newsService.findAll(dto.limit, dto.page, dto.source, dto.category);
+    const { news, total } = await this.newsService.findAll(dto.limit, dto.page, dto.source, dto.category, dto.date);
     const totalPages = Math.ceil(total / dto.limit);
     return { news, total, page: dto.page, limit: dto.limit, totalPages };
   }

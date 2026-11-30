@@ -19,6 +19,7 @@ export class NewsService {
     page: number,
     source?: string,
     category?: string,
+    date?: string,
   ): Promise<{ news: NewsEntity[]; total: number }> {
     const query = this.newsRepository.createQueryBuilder('news')
       .where('news.active = :active', { active: true })
@@ -43,6 +44,21 @@ export class NewsService {
         query.andWhere('news.category IN (:...cats)', { cats: ['judiciales', 'sucesos'] });
       } else {
         query.andWhere('news.category = :category', { category });
+      }
+    }
+
+    // Filtro por fecha: formato DD-MM-YYYY
+    if (date) {
+      const parts = date.split('-');
+      if (parts.length === 3) {
+        const day = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10);
+        const year = parseInt(parts[2], 10);
+        if (day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 2000) {
+          const startDate = new Date(Date.UTC(year, month - 1, day, 0, 0, 0)).toISOString();
+          const endDate = new Date(new Date(Date.UTC(year, month - 1, day + 1, 0, 0, 0)).getTime() - 1).toISOString();
+          query.andWhere('news.publishedAt >= :start AND news.publishedAt <= :end', { start: startDate, end: endDate });
+        }
       }
     }
 

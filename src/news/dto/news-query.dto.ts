@@ -21,4 +21,8 @@ export class NewsQueryDto {
   @IsOptional()
   @IsString()
   category?: string;
+
+  @IsOptional()
+  @IsString()
+  date?: string;
 }
