@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WhatsappSubscriber } from './whatsapp.entity';
+import { SubscribeDto } from './dto/subscribe.dto';
 import { Repository } from 'typeorm';
 import axios from 'axios';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class WhatsappService {
@@ -21,14 +23,15 @@ export class WhatsappService {
   }
 
   async subscribe(
-    phoneNumber: string,
-    email: string,
-    name: string,
-    categories: string[],
+    dto: SubscribeDto,
+    ip: string,
+    userAgent: string,
   ): Promise<WhatsappSubscriber> {
-    const normalizedPhone = phoneNumber.startsWith('+')
-      ? phoneNumber
-      : `+${phoneNumber}`;
+    const normalizedPhone = dto.phoneNumber.startsWith('+')
+      ? dto.phoneNumber
+      : `+${dto.phoneNumber}`;
+    const email = (dto.email || '').trim().toLowerCase();
+    const now = new Date();
 
     const existing = await this.subscriberRepository.findOne({
       where: { phone_number: normalizedPhone },
@@ -36,21 +39,34 @@ export class WhatsappService {
 
     if (existing) {
       existing.email = email;
-      existing.name = name;
-      existing.categories = categories.join(',');
+      existing.name = dto.name || '';
       existing.opt_in = 1;
-      existing.subscribed_at = new Date();
+      existing.subscribed_at = now;
+      existing.email_opt_in = dto.emailConsent ? 1 : 0;
+      existing.consent_at = now;
+      existing.consent_ip = ip;
+      existing.consent_user_agent = userAgent;
+      existing.policy_version = dto.policyVersion || '';
+      if (dto.emailConsent && !existing.unsubscribe_token) {
+        existing.unsubscribe_token = randomUUID();
+      }
       return this.subscriberRepository.save(existing);
     }
 
     const subscriber = this.subscriberRepository.create({
       phone_number: normalizedPhone,
       email,
-      name,
-      categories: categories.join(','),
+      name: dto.name || '',
+      categories: '',
       opt_in: 1,
-      subscribed_at: new Date(),
+      subscribed_at: now,
       last_message_sent: '',
+      email_opt_in: dto.emailConsent ? 1 : 0,
+      consent_at: now,
+      consent_ip: ip,
+      consent_user_agent: userAgent,
+      policy_version: dto.policyVersion || '',
+      unsubscribe_token: dto.emailConsent ? randomUUID() : null,
     });
 
     return this.subscriberRepository.save(subscriber);
@@ -68,6 +84,28 @@ export class WhatsappService {
 
   async getSubscribers(): Promise<WhatsappSubscriber[]> {
     return this.subscriberRepository.find();
+  }
+
+  /** Solo correos con consentimiento explicito, listos para marketing. */
+  async getEmailMarketingSubscribers(): Promise<WhatsappSubscriber[]> {
+    const rows = await this.subscriberRepository.find({
+      where: { email_opt_in: 1, opt_in: 1 },
+      order: { subscribed_at: 'DESC' },
+    });
+    return rows.filter((r) => r.email && r.email.includes('@'));
+  }
+
+  /** Baja del correo por token. Devuelve false si el token no existe. */
+  async unsubscribeByToken(token: string): Promise<boolean> {
+    const subscriber = await this.subscriberRepository.findOne({
+      where: { unsubscribe_token: token },
+    });
+    if (!subscriber) return false;
+    subscriber.email_opt_in = 0;
+    subscriber.email = '';
+    subscriber.unsubscribe_token = null;
+    await this.subscriberRepository.save(subscriber);
+    return true;
   }
 
   /**
