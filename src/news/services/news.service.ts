@@ -24,14 +24,12 @@ export class NewsService {
     const query = this.newsRepository.createQueryBuilder('news')
       .where('news.active = :active', { active: true })
       .andWhere('news.isRepresentative = :rep', { rep: true })
-      .orderBy('news.sourceCount', 'DESC')
+      // Orden cronologico: primero lo mas reciente (hoy), luego ayer, y asi
+      // sucesivamente. Los demas criterios solo desempatan notas de la misma
+      // fecha; id cierra la fila para que la paginacion sea estable.
+      .orderBy('news.publishedAt', 'DESC')
+      .addOrderBy('news.sourceCount', 'DESC')
       .addOrderBy('news.viralScore', 'DESC')
-      // Desempate obligatorio. Con viralScore en 0 para todas las notas el
-      // ORDER BY no ordenaba nada, y Postgres devuelve los empates en el
-      // orden que le sale: la misma nota caia en la pagina 1 y en la 2, y el
-      // feed la mostraba duplicada. publishedAt da el criterio util (lo mas
-      // reciente primero) e id, que es unico, cierra la fila.
-      .addOrderBy('news.publishedAt', 'DESC')
       .addOrderBy('news.id', 'ASC');
 
     if (source) {
