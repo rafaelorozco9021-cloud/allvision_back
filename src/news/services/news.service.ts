@@ -102,8 +102,8 @@ export class NewsService {
   async findTrending(limit: number = 10): Promise<NewsEntity[]> {
     return this.newsRepository.find({
       where: { active: true, isRepresentative: true },
-      // Mismo desempate que findAll: viralScore en 0 no ordenaba nada.
-      order: { sourceCount: 'DESC', viralScore: 'DESC', publishedAt: 'DESC', id: 'ASC' },
+      // Cronologico igual que findAll: lo mas reciente primero.
+      order: { publishedAt: 'DESC', sourceCount: 'DESC', viralScore: 'DESC', id: 'ASC' },
       take: limit,
     }).then((rows) => rows.map((n) => this.withImagePolicy(n)));
   }
